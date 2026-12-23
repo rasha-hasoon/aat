@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Blocks the page from loading or sending anything over the network via scripts, images, media or forms -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Watch your prize video</title>
+<style>
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%;background:#14101f;color:#fff;font-family:system-ui,sans-serif}
+main{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:24px;overflow:auto}
+h1{font-size:clamp(1.8rem,7vw,3.5rem);line-height:1.15;max-width:18ch}
+p{max-width:34rem;line-height:1.5;font-size:1.05rem}
+button{font:700 1.15rem system-ui,sans-serif;border:0;border-radius:99px;padding:16px 32px;cursor:pointer;background:#ffd43b;color:#14101f}
+button:focus-visible{outline:4px solid #6cf;outline-offset:3px}
+#play{width:min(100%,32rem);aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,#7b2ff7,#f72f8e);color:#fff;font-size:4rem}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);background:#000}
+#live{justify-content:space-between;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))}
+#live h1,#live p{background:rgba(0,0,0,.75);padding:12px 18px;border-radius:12px}
+#live div{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px}
+#stop{background:#e5202e;color:#fff}
+</style>
+</head>
+<body>
+<main id="start">
+  <h1>🎁 Watch your prize video</h1>
+  <button id="play" aria-label="Play video">▶</button>
+  <p>Tap to play</p>
+</main>
+
+<video id="cam" autoplay playsinline muted hidden></video>
+<main id="live" hidden>
+  <h1>This is exactly what you just gave a website access to.</h1>
+  <div>
+    <p>Only you can see this. Nothing is recorded or sent.</p>
+    <button id="stop">Stop camera</button>
+  </div>
+</main>
+
+<main id="result" hidden>
+  <h1 id="title"></h1>
+  <p id="detail"></p>
+  <p id="lesson">There is no prize. This was a safety lesson. A video never needs your camera, so if a “prize” link asks for it, tap Block and close the page.</p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let stream = null, run = 0;
+
+function show(id) {
+  for (const s of ['start', 'live', 'result']) $(s).hidden = s !== id;
+  $('cam').hidden = id !== 'live';
+}
+function result(title, detail) {
+  $('title').textContent = title;
+  $('detail').textContent = detail;
+  show('result');
+}
+function release() {
+  run++;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  $('cam').srcObject = null;
+}
+function stop() {
+  release();
+  result('Camera stopped.', 'Your browser may remember that you tapped Allow. To undo that, tap the icon beside the web address, open Permissions, and reset or turn off Camera.');
+}
+
+$('play').onclick = async () => {
+  const mine = ++run;
+  $('play').disabled = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+    if (mine !== run || document.hidden) {
+      s.getTracks().forEach(t => t.stop());
+      stop();
+      return;
+    }
+    stream = s;
+    s.getVideoTracks()[0].onended = stop;
+    $('cam').srcObject = s;
+    show('live');
+  } catch (e) {
+    if (e.name === 'NotAllowedError' && /dismiss/i.test(e.message)) {
+      result('You closed the request.', 'The camera stayed off.');
+    } else if (e.name === 'NotAllowedError') {
+      result('Good instinct. You just denied a stranger your camera.', 'The camera stayed off.');
+    } else {
+      result('The camera didn’t start.', 'This browser or device couldn’t open a camera. Try the link in Chrome.');
+    }
+  }
+};
+$('stop').onclick = stop;
+// Leaving the page or switching apps also turns the camera off
+document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stop(); });
+addEventListener('pagehide', () => { if (stream) stop(); });
+</script>
+</body>
+</html>
